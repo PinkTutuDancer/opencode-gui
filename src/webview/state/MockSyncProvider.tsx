@@ -71,6 +71,7 @@ export function MockSyncProvider(props: MockSyncProviderProps) {
     bootstrap: async () => {},
     reconnect: () => {},
     onSessionIdle: () => () => {},
+    sessionUsage: () => undefined,
     isReady: () => true,
     workspaceRoot: () => props.workspaceRoot ?? "/mock/workspace",
   } as unknown as SyncContextValue;

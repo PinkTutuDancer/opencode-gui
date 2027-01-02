@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import type { QueuedMessage } from "../App";
 import { ModeToggle, type ChatMode } from "./ModeToggle";
 import { TiptapEditor, type TiptapEditorMethods } from "./TiptapEditor";
+import { UsageStatsStrip } from "./UsageStatsStrip";
 import { vscode } from "../utils/vscode";
 
 interface InputBarProps {
@@ -344,6 +345,7 @@ export function InputBar(props: InputBarProps) {
             </button>
           </Show>
         </div>
+        <UsageStatsStrip />
       </form>
     </div>
   );

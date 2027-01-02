@@ -99,6 +99,90 @@ describe("message.updated token carry-over", () => {
   });
 });
 
+describe("message.updated usage accumulator wiring", () => {
+  it("records tokens, a completed turn, and the model in sessionUsage", () => {
+    const { store, ctx } = makeContext();
+    const event = {
+      type: "message.updated",
+      properties: {
+        info: {
+          id: "msg_use_1",
+          role: "assistant",
+          sessionID: "ses_1",
+          time: { created: 1000, completed: 5000, firstToken: 1800 },
+          tokens: { input: 100, output: 20, reasoning: 5, cache: { read: 50, write: 0 } },
+          modelID: "claude-sonnet-4.6",
+          providerID: "anthropic",
+        },
+      },
+    } as unknown as Event;
+
+    applyEvent(event, ctx);
+
+    const usage = store.sessionUsage["ses_1"];
+    expect(usage).toBeDefined();
+    expect(usage!.tokens.input).toBe(100);
+    expect(usage!.tokens.cacheRead).toBe(50);
+    expect(usage!.requests).toBe(1);
+    expect(usage!.turns[0]).toEqual({
+      messageID: "msg_use_1",
+      durationMs: 4000,
+      firstTokenMs: 800,
+      ts: 5000,
+    });
+    expect(usage!.model).toEqual({ providerID: "anthropic", modelID: "claude-sonnet-4.6" });
+    // The wire message carries tokens + model too.
+    const msg = store.message["ses_1"]?.find((m) => m.id === "msg_use_1");
+    expect(msg?.tokens?.input).toBe(100);
+    expect(msg?.model?.modelID).toBe("claude-sonnet-4.6");
+  });
+
+  it("moves totals by the delta when the same message grows", () => {
+    const { store, ctx } = makeContext();
+    const base = {
+      id: "msg_use_2",
+      role: "assistant",
+      sessionID: "ses_1",
+      time: { created: 1000 },
+    };
+    applyEvent(
+      {
+        type: "message.updated",
+        properties: { info: { ...base, tokens: { input: 100, output: 10, reasoning: 0, cache: { read: 0, write: 0 } } } },
+      } as unknown as Event,
+      ctx,
+    );
+    applyEvent(
+      {
+        type: "message.updated",
+        properties: { info: { ...base, tokens: { input: 250, output: 30, reasoning: 0, cache: { read: 0, write: 0 } } } },
+      } as unknown as Event,
+      ctx,
+    );
+    const usage = store.sessionUsage["ses_1"];
+    expect(usage!.tokens.input).toBe(250);
+    expect(usage!.tokens.output).toBe(30);
+    expect(usage!.requests).toBe(0); // still streaming, no completed mark
+  });
+
+  it("records the completed turn only once across repeated updates", () => {
+    const { store, ctx } = makeContext();
+    const info = {
+      id: "msg_use_3",
+      role: "assistant",
+      sessionID: "ses_1",
+      time: { created: 1000, completed: 3000 },
+      tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+    };
+    applyEvent({ type: "message.updated", properties: { info } } as unknown as Event, ctx);
+    applyEvent({ type: "message.updated", properties: { info } } as unknown as Event, ctx);
+    const usage = store.sessionUsage["ses_1"];
+    expect(usage!.requests).toBe(1);
+    expect(usage!.turns).toHaveLength(1);
+    expect(usage!.tokens.input).toBe(10);
+  });
+});
+
 describe("formatTokens helpers", () => {
   it("formats compact token counts", () => {
     expect(formatTokenCount(0)).toBe("0");

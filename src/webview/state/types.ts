@@ -8,6 +8,7 @@ import type {
   ContextInfo,
   FileChangesInfo,
 } from "../types";
+import type { SessionUsage } from "../lib/sessionUsage";
 
 export type SessionStatus = 
   | { type: "idle" }
@@ -41,6 +42,8 @@ export interface SyncState {
   fileChanges: FileChangesInfo | null;
   sessionError: { [sessionID: string]: string };
   thinking: { [sessionID: string]: boolean };
+  /** Per-session usage accumulator for the composer stats strip. */
+  sessionUsage: { [sessionID: string]: SessionUsage };
 }
 
 export function createEmptyState(): SyncState {
@@ -57,5 +60,6 @@ export function createEmptyState(): SyncState {
     fileChanges: null,
     sessionError: {},
     thinking: {},
+    sessionUsage: {},
   };
 }

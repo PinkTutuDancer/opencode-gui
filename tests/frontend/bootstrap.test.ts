@@ -571,6 +571,38 @@ describe("v2 message token carry-over", () => {
     expect(converted!.message.tokens).toBeUndefined();
   });
 
+  it("carries model and timing marks onto the wire message", () => {
+    const converted = v2MessageToWire({
+      id: "msg_tok_4",
+      type: "assistant",
+      time: { created: 1, completed: 2, firstToken: 1.5, streamed: 2 },
+      content: [{ id: "prt_1", type: "text", text: "hello" }],
+      model: { id: "claude-sonnet-4.6", providerID: "anthropic" },
+    });
+    expect(converted).not.toBeNull();
+    expect(converted!.message.model).toEqual({
+      providerID: "anthropic",
+      modelID: "claude-sonnet-4.6",
+    });
+    expect(converted!.message.time).toEqual({
+      created: 1,
+      completed: 2,
+      firstToken: 1.5,
+      streamed: 2,
+    });
+  });
+
+  it("omits model when the v2 record has none", () => {
+    const converted = v2MessageToWire({
+      id: "msg_tok_5",
+      type: "assistant",
+      time: { created: 1 },
+      content: [{ id: "prt_1", type: "text", text: "hello" }],
+    });
+    expect(converted).not.toBeNull();
+    expect(converted!.message.model).toBeUndefined();
+  });
+
   it("preserves tokens through the full bootstrap conversion", async () => {
     const ctx: BootstrapContext = {
       client: {

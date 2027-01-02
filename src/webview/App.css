@@ -636,6 +636,50 @@ body {
   color: var(--foreground);
 }
 
+/* Usage stats strip under the composer textarea — dim detail line. */
+.usage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 4px 8px 6px;
+  font-family: var(--editor-font-family);
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--vscode-descriptionForeground, #8a8a8a);
+  user-select: none;
+}
+
+.usage-strip__stat {
+  cursor: default;
+  white-space: nowrap;
+}
+
+.usage-strip__stat:hover {
+  color: var(--foreground);
+}
+
+.usage-strip__sep {
+  opacity: 0.5;
+}
+
+.usage-strip__spark {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  cursor: default;
+}
+
+.usage-strip__spark-svg {
+  color: var(--vscode-descriptionForeground, #8a8a8a);
+  opacity: 0.8;
+}
+
+.usage-strip__spark:hover .usage-strip__spark-svg {
+  color: var(--foreground);
+  opacity: 1;
+}
+
 .message-content a {
   color: var(--text-link-foreground);
   text-decoration: none;

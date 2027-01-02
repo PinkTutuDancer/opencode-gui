@@ -90,6 +90,17 @@ describe("MessageSchema", () => {
     });
     expect(parsed.tokens).toEqual({ input: 10, output: 5 });
   });
+
+  it("parses timing marks and model info", () => {
+    const parsed = MessageSchema.parse({
+      id: "msg_4",
+      type: "assistant",
+      time: { created: 1, completed: 2, firstToken: 1.5, streamed: 2 },
+      model: { providerID: "anthropic", modelID: "claude-sonnet-4.6" },
+    });
+    expect(parsed.time).toEqual({ created: 1, completed: 2, firstToken: 1.5, streamed: 2 });
+    expect(parsed.model).toEqual({ providerID: "anthropic", modelID: "claude-sonnet-4.6" });
+  });
 });
 
 describe("AgentSchema", () => {

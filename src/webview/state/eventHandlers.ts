@@ -11,6 +11,13 @@ import type {
 import type { Message, MessagePart, Session, Permission, Question } from "../types";
 import type { SyncState } from "./types";
 import { binarySearch, findById, extractTextFromParts, normalizeToolError, normalizeToolContent } from "./utils";
+import {
+  applyCompletedTurn,
+  applyMessageTokens,
+  applyMessageTools,
+  emptyUsage,
+  normalizeTokens,
+} from "../lib/sessionUsage";
 import { logger } from "../utils/logger";
 
 export interface EventHandlerContext {
@@ -227,6 +234,21 @@ export function applyEvent(event: Event, ctx: EventHandlerContext): void {
           }
         : undefined;
 
+      // Model the message was generated with (v1 top-level ids or the v2
+      // nested model record); drives the cost-estimate chip.
+      const infoModel = info as {
+        modelID?: string;
+        providerID?: string;
+        model?: { id?: string; providerID?: string };
+      };
+      const msgModel =
+        infoModel.modelID || infoModel.model?.id
+          ? {
+              providerID: infoModel.providerID ?? infoModel.model?.providerID,
+              modelID: infoModel.modelID ?? infoModel.model?.id,
+            }
+          : undefined;
+
       const msg: Message = {
         id: info.id,
         type: info.role,
@@ -234,6 +256,7 @@ export function applyEvent(event: Event, ctx: EventHandlerContext): void {
         ...(errorMessage ? { error: errorMessage } : {}),
         time: info.time,
         ...(msgTokens ? { tokens: msgTokens } : {}),
+        ...(msgModel ? { model: msgModel } : {}),
       };
 
       // Carry the preset text into the part store too so the message renders
@@ -296,6 +319,37 @@ export function applyEvent(event: Event, ctx: EventHandlerContext): void {
           });
         }
       }
+
+      // Usage accumulator for the composer stats strip: tokens, tool-call
+      // count, model, and completed-turn records. Replace semantics per
+      // messageID (deltas vs the last counted values) so repeated events
+      // during streaming never double-count; totals survive the 100-message
+      // prune because the counted maps are never trimmed.
+      const completedAt = (info.time as { completed?: number } | undefined)?.completed;
+      const createdAt = (info.time as { created?: number } | undefined)?.created;
+      const firstTokenAt = (info.time as { firstToken?: number } | undefined)?.firstToken;
+      const wasCompleted = prev?.time?.completed !== undefined;
+      setStore("sessionUsage", produce((draft) => {
+        const usage = draft[sessionId] ?? (draft[sessionId] = emptyUsage());
+        const usageTokens = normalizeTokens(msgTokens);
+        if (usageTokens) applyMessageTokens(usage, info.id, usageTokens);
+        const toolCount = (store.part[info.id] ?? []).filter((p) => p.type === "tool").length;
+        applyMessageTools(usage, info.id, toolCount);
+        if (msgModel) usage.model = msgModel;
+        if (
+          info.role === "assistant" &&
+          completedAt !== undefined &&
+          createdAt !== undefined &&
+          !wasCompleted
+        ) {
+          applyCompletedTurn(usage, {
+            messageID: info.id,
+            durationMs: completedAt - createdAt,
+            firstTokenMs: firstTokenAt !== undefined ? firstTokenAt - createdAt : undefined,
+            ts: completedAt,
+          });
+        }
+      }));
       break;
     }
 

@@ -53,7 +53,19 @@ export const MessageSchema = z.object({
   time: z.object({
     created: z.number(),
     completed: z.number().optional(),
+    // v2 server timing marks: when the first token streamed and when the
+    // stream finished; used for time-to-first-token and generation speed.
+    firstToken: z.number().optional(),
+    streamed: z.number().optional(),
   }).optional(),
+  // Model the message was generated with, when the server reports it; drives
+  // the cost-estimate chip in the usage stats strip.
+  model: z
+    .object({
+      providerID: z.string().optional(),
+      modelID: z.string().optional(),
+    })
+    .optional(),
   // Per-message token usage the server reports on assistant messages;
   // rendered as a small counter on the message. Absent for user messages
   // and for sessions older than the server field.

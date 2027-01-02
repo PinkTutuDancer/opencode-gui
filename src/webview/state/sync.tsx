@@ -22,6 +22,7 @@ import type { Message, MessagePart, Permission, Question } from "../types";
 import { type SyncState, type SyncStatus, type SessionStatus, createEmptyState } from "./types";
 import { applyEvent, type EventHandlerContext } from "./eventHandlers";
 import { fetchBootstrapData, commitBootstrapData, convertRawMessages, selectVisibleAgents } from "./bootstrap";
+import { emptyUsage, seedUsage } from "../lib/sessionUsage";
 import { logger } from "../utils/logger";
 import { normalizeRawEvent } from "./utils";
 
@@ -118,6 +119,13 @@ function createSync() {
           // covered by bootstrap and session-switch reloads instead.
         }
       });
+      // Seed the usage accumulator from the reconciled history so the
+      // composer stats strip catches finalized turns and tokens. Idempotent:
+      // replace semantics per message plus turn dedupe keep re-runs safe.
+      setStore("sessionUsage", produce((draft) => {
+        const usage = draft[sessionId] ?? (draft[sessionId] = emptyUsage());
+        seedUsage(usage, messageList, partMap);
+      }));
       logger.info("[Sync] reconciled session parts at turn end", {
         sessionId,
         messages: messageList.length,
@@ -363,6 +371,10 @@ function createSync() {
   });
 
   const contextInfo = createMemo(() => store.contextInfo);
+  // Plain function, NOT createMemo: the usage object is mutated in place via
+  // produce, so its store proxy identity never changes and a memo would
+  // swallow every update (SolidJS store pitfall).
+  const sessionUsage = () => store.sessionUsage[currentSessionId()];
   const fileChanges = createMemo(() => store.fileChanges);
 
   function setThinking(sessionId: string, thinking: boolean) {
@@ -652,6 +664,7 @@ function createSync() {
     questionsBySession,
     sessionErrorsBySession,
     contextInfo,
+    sessionUsage,
     fileChanges,
     status: () => store.status,
     getParts,

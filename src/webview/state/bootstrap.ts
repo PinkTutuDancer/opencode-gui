@@ -19,6 +19,7 @@ import type {
 } from "../types";
 import type { SyncState, SessionStatus } from "./types";
 import { extractTextFromParts, normalizeToolError, normalizeToolContent } from "./utils";
+import { emptyUsage, seedUsage } from "../lib/sessionUsage";
 import { logger } from "../utils/logger";
 import { unwrapList } from "../../shared/listResponse";
 
@@ -41,6 +42,7 @@ export interface V2Message {
   content?: Array<Record<string, unknown>>;
   files?: Array<Record<string, unknown>>;
   tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } };
+  model?: { id?: string; providerID?: string; variant?: string };
   finish?: string;
   error?: { type?: string; message?: string };
   outcome?: string;
@@ -102,10 +104,20 @@ export function v2MessageToWire(m: V2Message): {
       id: m.id,
       type: m.type,
       text,
-      time: m.time ? { created: m.time.created, completed: m.time.completed } : undefined,
+      time: m.time
+        ? {
+            created: m.time.created,
+            completed: m.time.completed,
+            firstToken: m.time.firstToken,
+            streamed: m.time.streamed,
+          }
+        : undefined,
       // Assistant records carry per-message token usage; keep it so the chat
       // renders tokens-used counters on reloaded sessions too.
       ...(m.type === "assistant" && m.tokens ? { tokens: m.tokens } : {}),
+      ...(m.model?.id
+        ? { model: { providerID: m.model.providerID, modelID: m.model.id } }
+        : {}),
     } as Message,
     parts,
   };
@@ -511,6 +523,13 @@ export function commitBootstrapData(
     if (sessionId) {
       setStore("message", sessionId, data.messageList);
       console.log("[Bootstrap] Committed messages to store for session", sessionId);
+      // Seed the usage accumulator from the loaded history so the composer
+      // stats strip shows exact totals after a reload. Idempotent: replace
+      // semantics per message plus turn dedupe keep re-runs safe.
+      setStore("sessionUsage", produce((draft) => {
+        const usage = draft[sessionId] ?? (draft[sessionId] = emptyUsage());
+        seedUsage(usage, data.messageList, data.partMap);
+      }));
     }
     // Don't use reconcile for parts - it replaces the internal store proxy,
     // which breaks reactive tracking for keys added later (e.g., assistant
