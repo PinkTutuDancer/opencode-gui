@@ -618,6 +618,24 @@ body {
   gap: 12px;
 }
 
+/* Per-message tokens-used counter (assistant messages only). */
+.message-tokens {
+  align-self: flex-start;
+  font-family: var(--editor-font-family);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--vscode-descriptionForeground, #8a8a8a);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 3px 7px;
+  cursor: default;
+  user-select: none;
+}
+
+.message-tokens:hover {
+  color: var(--foreground);
+}
+
 .message-content a {
   color: var(--text-link-foreground);
   text-decoration: none;

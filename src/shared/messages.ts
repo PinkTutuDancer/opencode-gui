@@ -30,6 +30,19 @@ export const MessagePartSchema = z
   .passthrough();
 export type MessagePart = z.infer<typeof MessagePartSchema>;
 
+export const MessageTokensSchema = z.object({
+  input: z.number(),
+  output: z.number(),
+  reasoning: z.number().optional(),
+  cache: z
+    .object({
+      read: z.number(),
+      write: z.number(),
+    })
+    .optional(),
+});
+export type MessageTokens = z.infer<typeof MessageTokensSchema>;
+
 export const MessageSchema = z.object({
   id: z.string(),
   type: z.enum(["user", "assistant"]),
@@ -41,6 +54,10 @@ export const MessageSchema = z.object({
     created: z.number(),
     completed: z.number().optional(),
   }).optional(),
+  // Per-message token usage the server reports on assistant messages;
+  // rendered as a small counter on the message. Absent for user messages
+  // and for sessions older than the server field.
+  tokens: MessageTokensSchema.optional(),
   // Note: parts are stored separately in store.part[messageID], not on Message
 });
 export type Message = z.infer<typeof MessageSchema>;

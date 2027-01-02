@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { GatekeeperHarness } from "../utils/Gatekeeper";
-import { fetchBootstrapData, type BootstrapContext } from "../../src/webview/state/bootstrap";
+import { fetchBootstrapData, v2MessageToWire, type BootstrapContext } from "../../src/webview/state/bootstrap";
 import type {
   Agent as SDKAgent,
   Session as SDKSession,
@@ -528,5 +528,76 @@ describe("v2 tool part error normalization", () => {
     const result = await fetchBootstrapData(ctx);
     const parts = result.partMap["msg_v2_2"];
     expect((parts[0].state as { error: unknown }).error).toBe("Command interrupted");
+  });
+});
+
+describe("v2 message token carry-over", () => {
+  it("carries assistant token usage onto the wire message", () => {
+    const converted = v2MessageToWire({
+      id: "msg_tok_1",
+      type: "assistant",
+      time: { created: 1, completed: 2 },
+      content: [{ id: "prt_1", type: "text", text: "hello" }],
+      tokens: { input: 1200, output: 340, reasoning: 50, cache: { read: 800, write: 100 } },
+    });
+    expect(converted).not.toBeNull();
+    expect(converted!.message.tokens).toEqual({
+      input: 1200,
+      output: 340,
+      reasoning: 50,
+      cache: { read: 800, write: 100 },
+    });
+  });
+
+  it("omits tokens when the v2 record has none", () => {
+    const converted = v2MessageToWire({
+      id: "msg_tok_2",
+      type: "assistant",
+      time: { created: 1 },
+      content: [{ id: "prt_1", type: "text", text: "hello" }],
+    });
+    expect(converted).not.toBeNull();
+    expect(converted!.message.tokens).toBeUndefined();
+  });
+
+  it("does not attach tokens to user messages", () => {
+    const converted = v2MessageToWire({
+      id: "msg_tok_3",
+      type: "user",
+      text: "hi",
+      tokens: { input: 5, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+    });
+    expect(converted).not.toBeNull();
+    expect(converted!.message.tokens).toBeUndefined();
+  });
+
+  it("preserves tokens through the full bootstrap conversion", async () => {
+    const ctx: BootstrapContext = {
+      client: {
+        app: new MockAppApi(),
+        session: {
+          list: (opts) => new MockSessionApi().list(opts),
+          get: (opts) => new MockSessionApi().get(opts),
+          messages: async () => ({
+            data: [
+              {
+                id: "msg_v2_tok",
+                type: "assistant",
+                time: { created: 1, completed: 2 },
+                content: [{ id: "prt_v2_tok", type: "text", text: "answer" }],
+                tokens: { input: 900, output: 120, reasoning: 30, cache: { read: 10, write: 5 } },
+              },
+            ],
+          }),
+        },
+        permission: new MockPermissionApi(),
+      },
+      sessionId: "session-1",
+      workspaceRoot: "/test",
+    };
+
+    const result = await fetchBootstrapData(ctx);
+    const msg = result.messageList.find((m) => m.id === "msg_v2_tok");
+    expect(msg?.tokens).toEqual({ input: 900, output: 120, reasoning: 30, cache: { read: 10, write: 5 } });
   });
 });

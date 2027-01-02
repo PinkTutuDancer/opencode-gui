@@ -208,12 +208,32 @@ export function applyEvent(event: Event, ctx: EventHandlerContext): void {
         (typeof infoError?.data?.message === "string" && infoError.data?.message) ||
         undefined;
 
+      // Assistant messages carry per-message token usage from the server;
+      // keep it on the stored message so the UI can render a tokens-used
+      // counter. Normalized to plain numbers so missing subfields (reasoning,
+      // cache) never leak undefined into the store.
+      const rawTokens =
+        info.role === "assistant"
+          ? (info as AssistantMessage).tokens
+          : undefined;
+      const msgTokens = rawTokens
+        ? {
+            input: rawTokens.input ?? 0,
+            output: rawTokens.output ?? 0,
+            reasoning: rawTokens.reasoning ?? 0,
+            cache: rawTokens.cache
+              ? { read: rawTokens.cache.read ?? 0, write: rawTokens.cache.write ?? 0 }
+              : undefined,
+          }
+        : undefined;
+
       const msg: Message = {
         id: info.id,
         type: info.role,
         text: presetText !== undefined ? presetText : nextText,
         ...(errorMessage ? { error: errorMessage } : {}),
         time: info.time,
+        ...(msgTokens ? { tokens: msgTokens } : {}),
       };
 
       // Carry the preset text into the part store too so the message renders
@@ -255,17 +275,18 @@ export function applyEvent(event: Event, ctx: EventHandlerContext): void {
       }
 
       // Update context info from the last assistant message in the current session
-      // This ensures we show cumulative context for the session being viewed
+      // This ensures we show cumulative context for the session being viewed.
+      // Reuses the normalized msgTokens so missing subfields (cache, reasoning)
+      // never crash the sum.
       const viewingSessionId = currentSessionId();
       if (viewingSessionId && sessionId === viewingSessionId && info.role === "assistant") {
-        const assistantInfo = info as AssistantMessage;
-        const tokens = assistantInfo.tokens;
-        const usedTokens =
-          tokens.input +
-          tokens.output +
-          tokens.reasoning +
-          tokens.cache.read +
-          tokens.cache.write;
+        const usedTokens = msgTokens
+          ? msgTokens.input +
+            msgTokens.output +
+            msgTokens.reasoning +
+            (msgTokens.cache?.read ?? 0) +
+            (msgTokens.cache?.write ?? 0)
+          : 0;
         if (usedTokens > 0) {
           const limit = 200000; // Default context limit, could be fetched from config
           setStore("contextInfo", {

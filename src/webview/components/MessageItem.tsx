@@ -5,6 +5,7 @@ import type { ImageAttachmentLike } from "./MessageList";
 import { MessagePartRenderer } from "./MessagePartRenderer";
 import { isRenderablePart } from "./MessagePartRenderer";
 import { Streamdown } from "../lib/streamdown";
+import { formatTokenCount, messageTokenTotal, tokenBreakdownLabel } from "../lib/formatTokens";
 import { vscode } from "../utils/vscode";
 import { useSync } from "../state/sync";
 import { messageMarkdownComponents } from "./markdownComponents";
@@ -99,6 +100,16 @@ export function MessageItem(props: MessageItemProps) {
     () => isUser() || hasAnyParts() || assistantText().length > 0
   );
 
+  // Tokens-used counter for assistant messages: the server reports per-message
+  // token usage on the message info; render it compactly with the full
+  // breakdown in the tooltip.
+  const tokenStats = createMemo(() => {
+    const tokens = props.message.tokens;
+    const total = messageTokenTotal(tokens);
+    if (!tokens || total <= 0) return undefined;
+    return { total, tokens };
+  });
+
   return (
     <Show when={shouldRenderAssistantMessage()}>
       <div class={`message message--${props.message.type}`} role="article" aria-label={`${props.message.type} message`}>
@@ -177,6 +188,16 @@ export function MessageItem(props: MessageItemProps) {
             </Show>
             <Show when={props.message.error}>
               <div class="session-error" role="alert">{props.message.error}</div>
+            </Show>
+            <Show when={tokenStats()}>
+              {(stats) => (
+                <div
+                  class="message-tokens"
+                  title={"tokens used: " + tokenBreakdownLabel(stats().tokens)}
+                >
+                  {formatTokenCount(stats().total)} tokens
+                </div>
+              )}
             </Show>
           </Show>
         </div>

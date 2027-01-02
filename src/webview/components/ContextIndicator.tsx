@@ -1,6 +1,7 @@
 
 import { Show, createMemo } from "solid-js";
 import type { ContextInfo } from "../types";
+import { formatTokenCount } from "../lib/formatTokens";
 
 interface ContextIndicatorProps {
   contextInfo: ContextInfo | null;
@@ -8,6 +9,15 @@ interface ContextIndicatorProps {
 
 export function ContextIndicator(props: ContextIndicatorProps) {
   const percentage = createMemo(() => props.contextInfo?.percentage ?? 0);
+  // Session-cumulative tokens used, surfaced as a tooltip next to the ring
+  // so the percentage also reads as an absolute token count.
+  const usedLabel = createMemo(() => {
+    const info = props.contextInfo;
+    if (!info || !info.usedTokens) return "";
+    const used = formatTokenCount(info.usedTokens);
+    const limit = info.limitTokens ? formatTokenCount(info.limitTokens) : null;
+    return limit ? `${used} of ${limit} tokens used` : `${used} tokens used`;
+  });
   
   // Color based on usage: blue < 60%, yellow 60-85%, orange > 85%
   // Using OKLCH for perceptually uniform lightness and chroma across hues
@@ -21,7 +31,7 @@ export function ContextIndicator(props: ContextIndicatorProps) {
 
   return (
     <Show when={props.contextInfo}>
-      <div class="context-indicator">
+      <div class="context-indicator" title={usedLabel() || undefined}>
         <svg class="context-indicator__ring" viewBox="0 0 100 100">
           {/* Background circle */}
           <circle

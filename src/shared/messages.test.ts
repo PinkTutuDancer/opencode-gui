@@ -6,6 +6,7 @@ import {
   parseWebviewMessage,
   MessagePartSchema,
   ToolStateSchema,
+  MessageSchema,
   AgentSchema,
   SessionSchema,
   PermissionSchema,
@@ -56,6 +57,38 @@ describe("MessagePartSchema", () => {
 
   it("rejects unknown type", () => {
     expect(() => MessagePartSchema.parse({ id: "p3", type: "unknown" })).toThrow();
+  });
+});
+
+describe("MessageSchema", () => {
+  it("parses assistant messages with token usage", () => {
+    const msg = {
+      id: "msg_1",
+      type: "assistant",
+      text: "hi",
+      tokens: {
+        input: 1200,
+        output: 340,
+        reasoning: 50,
+        cache: { read: 800, write: 100 },
+      },
+    };
+    const parsed = MessageSchema.parse(msg);
+    expect(parsed.tokens).toEqual(msg.tokens);
+  });
+
+  it("treats tokens as optional", () => {
+    const parsed = MessageSchema.parse({ id: "msg_2", type: "user", text: "yo" });
+    expect(parsed.tokens).toBeUndefined();
+  });
+
+  it("accepts tokens without reasoning or cache subfields", () => {
+    const parsed = MessageSchema.parse({
+      id: "msg_3",
+      type: "assistant",
+      tokens: { input: 10, output: 5 },
+    });
+    expect(parsed.tokens).toEqual({ input: 10, output: 5 });
   });
 });
 

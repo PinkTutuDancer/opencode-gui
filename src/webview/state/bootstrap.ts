@@ -103,6 +103,9 @@ export function v2MessageToWire(m: V2Message): {
       type: m.type,
       text,
       time: m.time ? { created: m.time.created, completed: m.time.completed } : undefined,
+      // Assistant records carry per-message token usage; keep it so the chat
+      // renders tokens-used counters on reloaded sessions too.
+      ...(m.type === "assistant" && m.tokens ? { tokens: m.tokens } : {}),
     } as Message,
     parts,
   };

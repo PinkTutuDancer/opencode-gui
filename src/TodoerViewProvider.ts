@@ -1283,6 +1283,7 @@ export class TodoerViewProvider implements vscode.WebviewViewProvider, vscode.Di
   .tv-icon svg { width: 14px; height: 14px; display: block; }
   .tv-item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tv-time { flex-shrink: 0; font-size: 10px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+  .tv-tokens { flex-shrink: 0; font-size: 10px; color: var(--vscode-descriptionForeground); white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
   .tv-item-body { padding: 2px 8px 8px 8px; display: flex; flex-direction: column; gap: 5px; }
   .tv-details { margin: 0; white-space: pre-wrap; font-size: 11px; }
   .tv-meta { margin: 0; font-size: 11px; color: var(--vscode-descriptionForeground); }
@@ -1581,6 +1582,29 @@ export class TodoerViewProvider implements vscode.WebviewViewProvider, vscode.Di
       if (m.tokens) total += m.tokens.input + m.tokens.output + m.tokens.reasoning;
     }
     return total;
+  }
+
+  // Sum one token field across the worker session and its children.
+  function sumTokenField(metrics, field) {
+    let total = 0;
+    const all = [metrics].concat(metrics.children || []);
+    for (const m of all) {
+      if (m.tokens) total += m.tokens[field] || 0;
+    }
+    return total;
+  }
+
+  // Compact token formatting for the row chip: 850 -> "850", 12500 -> "12.5k",
+  // 1250000 -> "1.3M"; trailing ".0" trimmed.
+  function compactTokens(value) {
+    if (value < 1000) return String(value);
+    if (value < 1000000) return trimTokensDecimal(value / 1000) + "k";
+    return trimTokensDecimal(value / 1000000) + "M";
+  }
+
+  function trimTokensDecimal(scaled) {
+    const text = scaled.toFixed(1);
+    return text.endsWith(".0") ? text.slice(0, -2) : text;
   }
 
   function busyMsFor(metrics) {
@@ -2146,14 +2170,32 @@ export class TodoerViewProvider implements vscode.WebviewViewProvider, vscode.Di
     title.textContent = item.title;
     title.title = item.title;
     row.appendChild(title);
+    // Token use chip: the item's total token count (worker + subagents) from
+    // the session-metrics dep, visible on the collapsed row. Omitted when the
+    // dep delivered no metrics or the total is zero.
+    const itemTokens = item.sessionMetrics ? sumTokens(item.sessionMetrics) : 0;
+    if (itemTokens > 0) {
+      const tokensChip = document.createElement("span");
+      tokensChip.className = "tv-tokens";
+      tokensChip.textContent = compactTokens(itemTokens);
+      const mt = item.sessionMetrics;
+      let breakdown =
+        "in " + sumTokenField(mt, "input") +
+        " \\u00b7 out " + sumTokenField(mt, "output") +
+        " \\u00b7 reasoning " + sumTokenField(mt, "reasoning");
+      const cacheRead = sumTokenField(mt, "cacheRead");
+      if (cacheRead > 0) breakdown += " \\u00b7 cache read " + cacheRead;
+      tokensChip.title = "tokens used (worker + subagents): " + breakdown;
+      row.appendChild(tokensChip);
+    }
     const time = document.createElement("span");
     time.className = "tv-time";
     time.dataset.ts = String(item.updatedAt);
     time.textContent = agoLabel(item.updatedAt);
     row.appendChild(time);
-    // The collapsed one-liner (icon + title + relative time) is the primary
-    // affordance: hover opens the detail popover, click/caret expands the
-    // full body.
+    // The collapsed one-liner (icon + title + token chip + relative time) is
+    // the primary affordance: hover opens the detail popover, click/caret
+    // expands the full body.
     row.title = "Hover for details \\u00b7 click to expand";
     row.addEventListener("mouseenter", () => showPopover(item, row));
     row.addEventListener("mouseleave", (event) => {
