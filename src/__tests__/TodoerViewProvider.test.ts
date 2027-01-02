@@ -1510,6 +1510,44 @@ describe("TodoerViewProvider webview controls", () => {
     rmSync(fixture.home, { recursive: true, force: true });
   });
 
+  it("shows a token-use chip on collapsed rows when session metrics carry tokens", () => {
+    const { mounted, provider, fixture } = mountTodoerWebview();
+    const now = Date.now();
+    const payload = webviewPayload(now);
+    // a1 (current workspace) gets worker metrics: tokens plus one child session.
+    payload.workspaces[0].items[0].sessionMetrics = {
+      sessionID: "ses_a1",
+      tokens: { input: 1000, output: 500, reasoning: 200, cacheRead: 50 },
+      children: [
+        {
+          sessionID: "ses_a1c",
+          tokens: { input: 100, output: 50, reasoning: 10 },
+        },
+      ],
+    };
+    mounted.dispatchMessage(payload);
+
+    // The collapsed row carries the summed total (worker + child = 1860 ->
+    // "1.9k") with the full breakdown in the tooltip.
+    const a1Row = itemWrap(mounted.listEl, "a1")!.querySelector(".tv-item-row")!;
+    const chip = a1Row.querySelector(".tv-tokens");
+    expect(chip).not.toBeNull();
+    expect(chip!.textContent).toBe("1.9k");
+    const tip = chip!.title;
+    expect(tip).toContain("tokens used (worker + subagents)");
+    expect(tip).toContain("in 1100");
+    expect(tip).toContain("out 550");
+    expect(tip).toContain("reasoning 210");
+    expect(tip).toContain("cache read 50");
+
+    // Rows without session metrics carry no chip.
+    const a2Row = itemWrap(mounted.listEl, "a2")!.querySelector(".tv-item-row")!;
+    expect(a2Row.querySelector(".tv-tokens")).toBeNull();
+
+    provider.dispose();
+    rmSync(fixture.home, { recursive: true, force: true });
+  });
+
   it("renders a distinct colorful SVG icon for every status bucket", () => {
     const { mounted, provider, fixture } = mountTodoerWebview();
     const now = Date.now();
